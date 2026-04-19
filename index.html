@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="fr" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AM COMPTA | V110.0 Protected Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Tajawal', sans-serif; background-color: #f8fafc; color: #1e293b; height: 100vh; overflow: hidden; }
+        .compact-input { padding: 6px 10px; font-size: 11px; border-radius: 8px; border: 1px solid #e2e8f0; outline: none; width: 100%; background: #fff; }
+        .card { background: white; border-radius: 16px; border: 1px solid #e2e8f0; }
+        .sidebar-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; font-size: 12px; font-weight: 700; transition: 0.3s; margin-bottom: 4px; color: #64748b; }
+        .sidebar-btn.active { background: #2563eb; color: white; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2); }
+        .view-section { display: none; height: 100%; animation: fadeIn 0.3s ease-in-out; }
+        .view-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .edi-table th { font-size: 8px; background: #1e293b; color: white; padding: 8px 2px; border: 1px solid #334155; text-align: center; white-space: nowrap; }
+        .edi-table td { font-size: 9.5px; padding: 5px 2px; border: 1px solid #e2e8f0; text-align: center; }
+        .q-btn { padding: 4px 12px; border-radius: 8px; font-size: 10px; font-weight: 800; border: 1px solid #e2e8f0; background: white; cursor: pointer; }
+        .q-btn.active { background: #2563eb; color: white; border-color: #2563eb; }
+        #addModal, #auth-overlay { position: fixed; z-index: 9999; inset: 0; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(10px); display: none; align-items: center; justify-content: center; }
+        #auth-overlay { display: flex; z-index: 10000; }
+    </style>
+</head>
+<body class="antialiased text-right text-xs">
+
+    <div id="auth-overlay">
+        <div class="bg-white p-8 rounded-[2rem] shadow-2xl w-full max-w-[380px] text-center border-b-8 border-blue-600">
+            <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-6 text-2xl shadow-inner">🔒</div>
+            <h2 class="text-xl font-black text-slate-800 mb-1 italic">AM COMPTA SECURITY</h2>
+            <p class="text-slate-400 text-[9px] mb-8 font-bold uppercase tracking-[0.2em]">Accès Restreint / دخول محمي</p>
+            <div class="space-y-4">
+                <input type="password" id="access_key" placeholder="كلمة المرور" class="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-xl outline-none focus:border-blue-500 text-center font-black tracking-[0.5em]">
+                <button onclick="checkAccess()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-xl font-black shadow-lg uppercase text-[10px]">Deverrouiller / فتح 🔑</button>
+            </div>
+            <p id="auth-error" class="text-red-500 mt-4 text-[10px] font-bold hidden">❌ كلمة مرور خاطئة</p>
+        </div>
+    </div>
+
+    <div class="flex h-screen overflow-hidden">
+        <aside class="w-64 bg-white border-l border-slate-200 hidden lg:flex flex-col shadow-xl z-20">
+            <div class="p-6 text-blue-600 font-black text-xl italic border-b flex justify-between items-center">
+                <span>AM COMPTA</span>
+            </div>
+            <nav class="flex-1 px-3 pt-6 space-y-1">
+                <button onclick="showSection('companies')" id="nav-companies" class="sidebar-btn active"><span>🏢</span> Portefeuille / المحفظة</button>
+                <div id="company-ops-menu" class="hidden pt-4 space-y-1 border-t mt-4">
+                    <button onclick="showSection('entry')" id="nav-entry" class="sidebar-btn"><span>🖋️</span> Saisie / إدخال</button>
+                    <button onclick="showSection('declared')" id="nav-declared" class="sidebar-btn"><span>📋</span> Déclarées / مصرح بها</button>
+                    <button onclick="showSection('archive')" id="nav-archive" class="sidebar-btn text-red-400"><span>🚫</span> Rejetées / المستبعدة</button>
+                </div>
+            </nav>
+            <div class="p-4 border-t">
+                <button onclick="openAddModal()" class="w-full py-3 bg-blue-600 text-white rounded-xl font-black text-[10px] shadow-lg"> + Nouveau Dossier / شركة جديدة </button>
+                <button onclick="logout()" class="w-full mt-2 py-2 text-slate-400 font-bold text-[9px]">Déconnexion / خروج</button>
+            </div>
+        </aside>
+
+        <main class="flex-1 overflow-hidden bg-slate-50 flex flex-col">
+            <header id="main-header" class="hidden bg-white border-b p-3 flex justify-between items-center shadow-sm">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center border font-bold text-blue-600 italic">AM</div>
+                    <div>
+                        <h2 id="header-company-name" class="font-black text-slate-800 uppercase text-xs">--</h2>
+                        <p id="header-if" class="text-[9px] text-slate-400 font-bold italic tracking-tighter">IF: --</p>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="downloadSmartTemplate()" class="bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg font-bold border border-emerald-200 text-[9px]">📥 Modèle Import</button>
+                    <button onclick="showSection('companies')" class="text-slate-400 text-[10px] font-bold">✕ Quitter</button>
+                </div>
+            </header>
+
+            <div class="flex-1 overflow-y-auto p-5 custom-scroll">
+                <section id="view-companies" class="view-section active">
+                    <h1 class="text-2xl font-black text-slate-800 mb-8 italic uppercase tracking-widest">Tableau de Bord</h1>
+                    <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-4" id="grid-container"></div>
+                </section>
+
+                <section id="view-entry" class="view-section">
+                    <div class="card p-6 border-r-4 border-blue-600 shadow-sm mb-6 max-w-5xl mx-auto">
+                        <h2 class="font-black mb-6 text-slate-700 italic uppercase">🖋️ Saisie des Factures</h2>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-[11px]">
+                            <div><label>N° IF Fournisseur</label><input type="text" id="m_if_supp" class="compact-input"></div>
+                            <div><label>ICE (15 Chiffres)</label><input type="text" id="m_ice" maxlength="15" class="compact-input font-bold text-blue-600"></div>
+                            <div class="md:col-span-2"><label>Raison Sociale</label><input type="text" id="m_nom" class="compact-input"></div>
+                            <div><label>N° Facture</label><input type="text" id="m_num" class="compact-input font-mono"></div>
+                            <div><label>Date Émission</label><input type="date" id="m_df" class="compact-input"></div>
+                            <div><label>Date Paiement</label><input type="date" id="m_dp" class="compact-input border-blue-100"></div>
+                            <div><label>Délai</label><select id="m_delai" class="compact-input bg-orange-50 font-bold"><option value="60">60 Jours</option><option value="90">90 Jours</option><option value="120">120 Jours</option></select></div>
+                            <div><label>Mode</label><select id="m_pay_mode" class="compact-input"><option value="1">1-Espèces</option><option value="2">2-Chèque</option><option value="3">3-Prélèvement</option><option value="4">4-Virement</option><option value="5">5-Effets</option></select></div>
+                            <div><label>Trimestre</label><select id="m_quarter" class="compact-input font-bold"><option value="T1">T1</option><option value="T2">T2</option><option value="T3">T3</option><option value="T4">T4</option></select></div>
+                            <div><label>Montant TTC</label><input type="number" id="m_mnt" class="compact-input font-black"></div>
+                            <div><label>Payé</label><input type="number" id="m_paid" value="0" class="compact-input border-green-200"></div>
+                            <div class="md:col-span-2 mt-4"><button onclick="saveInvoiceDirect()" id="saveBtn" class="w-full bg-blue-600 text-white py-3 rounded-xl font-black uppercase shadow-lg">Enregistrer ✅</button></div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="view-declared" class="view-section">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-black text-green-700 italic uppercase">📋 Factures Déclarées</h2>
+                        <div class="flex gap-2">
+                             <input type="file" id="importGLFile" class="hidden" accept=".xlsx, .xls" onchange="handleImport(this)">
+                             <button onclick="document.getElementById('importGLFile').click()" class="bg-emerald-600 text-white px-4 py-1.5 rounded-lg font-black text-[10px]">📥 Import GL</button>
+                             <button onclick="exportOfficialEDIXml()" class="bg-slate-900 text-white px-5 py-2.5 rounded-xl font-black text-[10px]">Générer EDI DGI 🚀</button>
+                        </div>
+                    </div>
+                    <div class="card overflow-x-auto shadow-sm">
+                        <table class="w-full edi-table">
+                            <thead><tr><th>Let.</th><th>IF</th><th>ICE</th><th>Raison Sociale</th><th>N° Facture</th><th>Émission</th><th>TTC</th><th>Payé</th><th>Reste</th><th>Paiement</th><th>Mode</th><th class="bg-blue-800">Mois</th><th class="bg-blue-900">Amende</th><th>Mod.</th><th>X</th></tr></thead>
+                            <tbody id="tbody-ok" class="divide-y italic font-medium"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="view-archive" class="view-section">
+                     <h2 class="text-xl font-black text-red-600 italic uppercase mb-6">🚫 Factures Rejetées</h2>
+                     <div class="card overflow-x-auto border-red-50">
+                        <table class="w-full edi-table">
+                            <thead><tr class="bg-red-900 text-white"><th>IF</th><th>ICE</th><th>Fournisseur</th><th>Facture</th><th>Émission</th><th>Trimestre</th><th>Reste</th><th>Mois</th><th>Amende</th><th>Activer</th></tr></thead>
+                            <tbody id="tbody-no" class="divide-y text-slate-500 italic"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <div id="addModal">
+        <div class="bg-white rounded-3xl p-8 w-full max-w-[380px] shadow-2xl text-center">
+            <h2 class="text-lg font-black mb-6 uppercase text-blue-600 italic border-b pb-2">Nouveau Dossier</h2>
+            <div class="space-y-4">
+                <input type="text" id="c_name" placeholder="Nom de la société" class="compact-input font-bold">
+                <input type="text" id="c_if" placeholder="Identifiant Fiscal / IF" class="compact-input">
+                <input type="text" id="c_ice" maxlength="15" placeholder="ICE (15 chiffres)" class="compact-input">
+                <button onclick="commitCompany()" class="w-full bg-blue-600 text-white py-3 rounded-xl font-black shadow-xl uppercase">Enregistrer 💾</button>
+                <button onclick="closeAddModal()" class="w-full text-slate-400 py-1 font-bold italic">Annuler</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 🔐 نظام الحماية ---
+        const AM_SECURITY = {
+            KEY: "AM2026", // كلمة المرور
+            SESSION_KEY: "am_session_active"
+        };
+
+        function checkAccess() {
+            const val = document.getElementById('access_key').value;
+            const err = document.getElementById('auth-error');
+            if(val === AM_SECURITY.KEY) {
+                sessionStorage.setItem(AM_SECURITY.SESSION_KEY, "true");
+                document.getElementById('auth-overlay').style.display = 'none';
+            } else {
+                err.classList.remove('hidden');
+                document.getElementById('access_key').classList.add('border-red-500');
+            }
+        }
+
+        function validateSession() {
+            if(sessionStorage.getItem(AM_SECURITY.SESSION_KEY) === "true") {
+                document.getElementById('auth-overlay').style.display = 'none';
+            }
+        }
+
+        function logout() {
+            sessionStorage.removeItem(AM_SECURITY.SESSION_KEY);
+            location.reload();
+        }
+
+        document.getElementById('access_key').addEventListener('keypress', (e) => { if(e.key === 'Enter') checkAccess(); });
+
+        // --- 📊 منطق التطبيق ---
+        let companies = JSON.parse(localStorage.getItem('am_db_v110')) || [];
+        let currentIndex = -1, editIdx = -1, currentFilter = 'ALL';
+
+        function showSection(id) {
+            document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
+            document.getElementById('view-' + id).classList.add('active');
+            document.querySelectorAll('.sidebar-btn').forEach(b => b.classList.remove('active'));
+            if(document.getElementById('nav-' + id)) document.getElementById('nav-' + id).classList.add('active');
+            if(id === 'companies') { 
+                currentIndex = -1; renderGrid(); 
+                document.getElementById('company-ops-menu').classList.add('hidden'); 
+                document.getElementById('main-header').classList.add('hidden'); 
+            } else renderInvoices();
+        }
+
+        function openAddModal() { document.getElementById('addModal').style.display = 'flex'; }
+        function closeAddModal() { document.getElementById('addModal').style.display = 'none'; }
+
+        function commitCompany() {
+            const name = document.getElementById('c_name').value.trim();
+            if(!name) return;
+            companies.push({ name, if: document.getElementById('c_if').value, ice: document.getElementById('c_ice').value, invoices: [] });
+            localStorage.setItem('am_db_v110', JSON.stringify(companies));
+            closeAddModal(); renderGrid();
+        }
+
+        function renderGrid() {
+            const grid = document.getElementById('grid-container');
+            grid.innerHTML = companies.map((c, i) => `
+                <div class="card p-5 text-center cursor-pointer hover:border-blue-500 transition-all relative" onclick="selectCompany(${i})">
+                    <div class="w-10 h-10 mb-2 mx-auto rounded-lg bg-blue-50 flex items-center justify-center border font-bold text-blue-600">AM</div>
+                    <h3 class="font-black text-[10px] uppercase truncate">${c.name}</h3>
+                    <div class="mt-2 bg-slate-50 p-2 rounded-lg text-[8px] font-bold text-slate-400">
+                        <p>Total Pen: <span class="text-blue-600 font-black">${c.invoices.filter(x => x.isDeclare).reduce((s, x) => s + x.pen, 0).toFixed(2)} MAD</span></p>
+                    </div>
+                    <button onclick="event.stopPropagation(); if(confirm('Supprimer؟')){companies.splice(${i},1); localStorage.setItem('am_db_v110', JSON.stringify(companies)); renderGrid();}" class="mt-2 text-red-300 text-[8px] underline italic">Delete</button>
+                </div>
+            `).join('');
+        }
+
+        function selectCompany(idx) {
+            currentIndex = idx;
+            document.getElementById('company-ops-menu').classList.remove('hidden');
+            document.getElementById('main-header').classList.remove('hidden');
+            document.getElementById('header-company-name').innerText = companies[idx].name;
+            document.getElementById('header-if').innerText = "IF: " + companies[idx].if;
+            showSection('entry');
+        }
+
+        function calcPen(df, dp, reste, delai) {
+            let d1 = new Date(df), d2 = new Date(dp), dEch = new Date(d1);
+            dEch.setDate(dEch.getDate() + delai);
+            let pen = 0, m = 0;
+            if(d2 > dEch && reste > 0) {
+                m = (d2.getFullYear()-dEch.getFullYear())*12 + (d2.getMonth()-dEch.getMonth());
+                if(d2.getDate() > dEch.getDate()) m++;
+                pen = reste * ((2.25 + (0.85*(Math.max(0, m-1))))/100);
+            }
+            return { pen, m };
+        }
+
+        function saveInvoiceDirect() {
+            const mnt = parseFloat(document.getElementById('m_mnt').value);
+            const paid = parseFloat(document.getElementById('m_paid').value) || 0;
+            const df = document.getElementById('m_df').value;
+            const dp = document.getElementById('m_dp').value;
+            if(!mnt || !df) return alert("Champs obligatoires!");
+
+            const reste = mnt - paid;
+            let res = calcPen(df, dp || df, reste, parseInt(document.getElementById('m_delai').value));
+
+            const inv = {
+                isDeclare: true, if_supp: document.getElementById('m_if_supp').value, ice: document.getElementById('m_ice').value,
+                nom: document.getElementById('m_nom').value, num: document.getElementById('m_num').value, mnt, paid, reste, df, dp: dp || df,
+                mode: document.getElementById('m_pay_mode').value, quarter: document.getElementById('m_quarter').value,
+                pen: res.pen, months: res.m, delai: parseInt(document.getElementById('m_delai').value), lettrage: "--"
+            };
+
+            if(editIdx > -1) { companies[currentIndex].invoices[editIdx] = inv; editIdx = -1; }
+            else companies[currentIndex].invoices.unshift(inv);
+
+            localStorage.setItem('am_db_v110', JSON.stringify(companies));
+            renderInvoices();
+        }
+
+        function renderInvoices() {
+            if(currentIndex === -1) return;
+            const tbOk = document.getElementById('tbody-ok'), tbNo = document.getElementById('tbody-no'), today = new Date().toISOString().split('T')[0];
+            tbOk.innerHTML = ''; tbNo.innerHTML = '';
+
+            companies[currentIndex].invoices.forEach((x, i) => {
+                const row = `<td>${x.lettrage}</td><td>${x.if_supp}</td><td>${x.ice}</td><td class="font-black uppercase">${x.nom}</td><td>${x.num}</td><td>${x.df}</td><td>${x.mnt.toLocaleString()}</td><td>${x.paid}</td><td class="text-blue-600 font-bold">${x.reste}</td><td>${x.dp}</td><td>${x.mode}</td>`;
+                if(x.isDeclare) {
+                    tbOk.innerHTML += `<tr class="border-b">${row}<td class="bg-slate-50 font-black">${x.months}</td><td class="bg-blue-50 font-black">${x.pen.toFixed(2)}</td><td><button onclick="editInv(${i})">✏️</button></td><td><button onclick="toggleInv(${i})">✕</button></td></tr>`;
+                } else {
+                    let live = calcPen(x.df, today, x.reste, x.delai || 60);
+                    tbNo.innerHTML += `<tr class="border-b bg-red-50/20 italic"><td>${x.if_supp}</td><td>${x.ice}</td><td class="font-black">${x.nom}</td><td>${x.num}</td><td>${x.df}</td><td>${x.quarter}</td><td>${x.reste}</td><td>${live.m}</td><td class="text-red-600">${live.pen.toFixed(2)}</td><td><button onclick="toggleInv(${i})" class="text-blue-600 font-bold">Activer</button></td></tr>`;
+                }
+            });
+        }
+
+        function toggleInv(i) { companies[currentIndex].invoices[i].isDeclare = !companies[currentIndex].invoices[i].isDeclare; localStorage.setItem('am_db_v110', JSON.stringify(companies)); renderInvoices(); }
+
+        function handleImport(input) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const workbook = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+                const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+                rows.forEach(r => {
+                    const df = r['Date'] || r['Date Piece'], cr = parseFloat(r['Credit'] || r['Crédit'] || 0);
+                    if(df && cr > 0) {
+                        let res = calcPen(df, df, cr, 60);
+                        companies[currentIndex].invoices.unshift({ isDeclare: true, if_supp: "", ice: String(r['ICE']||""), nom: r['Libelle']||"Import", num: r['Num']||"GL", mnt: cr, paid: 0, reste: cr, df, dp: df, mode: "1", quarter: "T1", pen: res.pen, months: res.m, delai: 60, lettrage: "--" });
+                    }
+                });
+                localStorage.setItem('am_db_v110', JSON.stringify(companies));
+                renderInvoices();
+            };
+            reader.readAsArrayBuffer(input.files[0]);
+        }
+
+        function exportOfficialEDIXml() {
+            const comp = companies[currentIndex], list = comp.invoices.filter(x => x.isDeclare);
+            if(!list.length) return alert("Aucune facture!");
+            let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<DeclarationHorsDelai>\n<identifiantFiscal>${comp.if}</identifiantFiscal>\n<listeFactures>\n`;
+            list.forEach(x => { xml += `<Facture><ice>${x.ice}</ice><numFacture>${x.num}</numFacture><montantAmende>${x.pen.toFixed(2)}</montantAmende></Facture>\n`; });
+            xml += `</listeFactures>\n</DeclarationHorsDelai>`;
+            const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([xml], {type:'text/xml'}));
+            link.download = `EDI_DGI_${comp.name}.xml`; link.click();
+        }
+
+        window.onload = () => { validateSession(); renderGrid(); };
+    </script>
+</body>
+</html>
